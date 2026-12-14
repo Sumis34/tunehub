@@ -14,6 +14,7 @@ INCLUDE_FILES = [
     "sonos.py",
     "state.py",
     "dial.py",
+    "backlight.py",
     "config.py",
     "config.toml",
     "sources.py",

@@ -13,6 +13,7 @@ from connection import ConnectionManager, Action
 from handlers import dispatch_action
 from connection import Event
 from dial import Dial, DialData
+from backlight import Backlight
 from config import Config
 from sources import Sources
 
@@ -265,6 +266,11 @@ async def lifespan(app: FastAPI):
     except Exception as e:
         logger.error(f"Failed to initialize dial: {e}")
         dial = None
+
+    try:
+        state.backlight = Backlight()
+    except Exception as e:
+        logger.error(f"Failed to initialize backlight: {e}")
 
     # Discover devices and subscribe to events
     try:

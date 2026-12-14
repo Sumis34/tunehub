@@ -13,6 +13,7 @@ export interface SocketEvent<T = unknown> {
 
 export function EventProvider({ children }: { children: React.ReactNode }) {
   const [volume, setVolume] = useState<number>(50);
+  const [brightness, setBrightness] = useState<number>(100);
   const [devices, setDevices] = useState<string[]>([]);
   const [activeDevice, setActiveDevice] =
     useState<PlayerContextValue["activeDevice"]>();
@@ -49,6 +50,9 @@ export function EventProvider({ children }: { children: React.ReactNode }) {
     switch (lastJsonMessage.type) {
       case "volume":
         setVolume(lastJsonMessage.data as number);
+        break;
+      case "brightness":
+        setBrightness(lastJsonMessage.data as number);
         break;
       case "devices":
         setDevices(lastJsonMessage.data as string[]);
@@ -163,6 +167,20 @@ export function EventProvider({ children }: { children: React.ReactNode }) {
     [setVolume, syncVolumeChange]
   );
 
+  const changeBrightness = useCallback(
+    (newBrightness: number, duration?: number) => {
+      setBrightness(newBrightness);
+      sendJsonMessage({
+        type: "brightness",
+        data: {
+          brightness: newBrightness,
+          duration,
+        },
+      });
+    },
+    [sendJsonMessage]
+  );
+
   const isConnected = readyState === WebSocket.OPEN;
 
   return (
@@ -170,6 +188,7 @@ export function EventProvider({ children }: { children: React.ReactNode }) {
       value={{
         lastEventTime,
         volume,
+        brightness,
         devices,
         activeDevice,
         favorites,
@@ -177,6 +196,7 @@ export function EventProvider({ children }: { children: React.ReactNode }) {
         playbackState,
         changeActiveDevice,
         changeVolume,
+        changeBrightness,
         togglePlaybackState,
         play,
         stopServer,
