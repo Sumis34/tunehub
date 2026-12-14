@@ -29,4 +29,11 @@ else
   echo "[i] Application directory $APP_DIR not found — skipping"
 fi
 
+echo "[*] Removing PWM screen backlight configuration..."
+sudo sed -i '/^# tunehub backlight$/,+1d' /boot/firmware/config.txt
+if [ -f /etc/modprobe.d/tunehub-backlight.conf ]; then
+  sudo rm -f /etc/modprobe.d/tunehub-backlight.conf
+  sudo update-initramfs -u -k all
+fi
+
 echo "[✓] Uninstall complete."

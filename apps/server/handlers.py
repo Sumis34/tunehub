@@ -74,6 +74,28 @@ async def handle_volume(manager: ConnectionManager, ws, state: StateManager, dat
     
     state.active_device.set_relative_volume(new_volume - state.active_device.volume)   
 
+async def handle_brightness(manager: ConnectionManager, ws, state: StateManager, data: dict):
+    """Handle screen brightness adjustment"""
+    brightness = data.get("brightness")
+    duration = data.get("duration", 0.4)
+
+    if not isinstance(brightness, (int, float)) or not 0 <= brightness <= 100:
+        await manager.send_event(
+            Event(type="error", data={"message": "Invalid brightness"}), ws
+        )
+        return
+
+    if not isinstance(duration, (int, float)) or duration < 0:
+        await manager.send_event(
+            Event(type="error", data={"message": "Invalid duration"}), ws
+        )
+        return
+
+    state.brightness = brightness
+
+    if state.backlight:
+        state.backlight.fade_to(brightness, duration)
+
 async def handle_playback_toggle(manager: ConnectionManager, ws, state: StateManager, data: dict):
     """Handle pause action"""
     if state.active_device:
@@ -129,6 +151,8 @@ async def dispatch_action(
             await handle_play(manager, ws, state, data)
         case "volume":
             await handle_volume(manager, ws, state, data)
+        case "brightness":
+            await handle_brightness(manager, ws, state, data)
         case "playback-toggle":
             await handle_playback_toggle(manager, ws, state, data)
         case "kill":

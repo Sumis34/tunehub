@@ -4,6 +4,7 @@ from fastapi import WebSocket
 from soco import SoCo
 from connection import ConnectionManager, Event
 from sonos import Favorite, is_playing
+from backlight import Backlight
 from enum import Enum
 
 class EventTypes(Enum):
@@ -12,6 +13,7 @@ class EventTypes(Enum):
     ACTIVE_DEVICE = "active-device"
     FAVORITES = "favorites"
     PLAYBACK_STATE = "playback-state"
+    BRIGHTNESS = "brightness"
 
 class StateManager:
     def __init__(self, cm: ConnectionManager):
@@ -22,6 +24,8 @@ class StateManager:
         self._track_info: dict = {"title": None, "artist": None, "album_art": None}
         self._connection_manager: ConnectionManager = cm
         self._playback_state = ""
+        self._brightness: float = 100
+        self.backlight: Optional[Backlight] = None
         self.event_names = EventTypes
 
     @property
@@ -34,6 +38,17 @@ class StateManager:
         """Set volume and auto-sync"""
         self._volume = value
         self._trigger_sync(self.event_names.VOLUME.value, self.sync_volume)
+
+    @property
+    def brightness(self) -> float:
+        """Get screen brightness"""
+        return self._brightness
+
+    @brightness.setter
+    def brightness(self, value: float):
+        """Set screen brightness and auto-sync"""
+        self._brightness = value
+        self._trigger_sync(self.event_names.BRIGHTNESS.value, self.sync_brightness)
 
     @property
     def devices(self) -> List[Any]:
@@ -115,6 +130,13 @@ class StateManager:
                 Event(type="volume", data=self._volume)
             )
 
+    async def sync_brightness(self):
+        """Sync screen brightness to all clients"""
+        if self._connection_manager:
+            await self._connection_manager.broadcast(
+                Event(type=self.event_names.BRIGHTNESS.value, data=self._brightness)
+            )
+
     async def sync_devices(self):
         """Sync devices state to all clients"""
         if self._connection_manager:
@@ -153,6 +175,7 @@ class StateManager:
     async def sync_all(self):
         """Sync all state values to all clients"""
         await self.sync_volume()
+        await self.sync_brightness()
         await self.sync_devices()
         await self.sync_active_device()
         await self.sync_favorites()

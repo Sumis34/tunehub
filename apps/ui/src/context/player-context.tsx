@@ -16,6 +16,7 @@ export type TrackInfo = {
 
 export type PlayerContextValue = {
   volume: number;
+  brightness: number;
   devices: string[];
   activeDevice?: { device_name: string };
   favorites: Array<[string, string, string, string]>;
@@ -30,6 +31,7 @@ export type PlayerContextValue = {
   togglePlaybackState: () => void;
   play: ({ favorite_id }: { favorite_id: string }) => void;
   changeVolume: (volume: number) => void;
+  changeBrightness: (brightness: number, duration?: number) => void;
   stopServer: () => void;
   scanDevices: () => void;
   skipForward: () => void;

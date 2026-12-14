@@ -63,6 +63,23 @@ else
     echo "[!] No requirements.txt found — skipping dependency install"
 fi
 
+echo "[*] Configuring PWM screen backlight..."
+BOOT_CONFIG="/boot/firmware/config.txt"
+BACKLIGHT_OVERLAY="dtoverlay=pwm,pin=18,func=2"
+BACKLIGHT_BLACKLIST="/etc/modprobe.d/tunehub-backlight.conf"
+REBOOT_REQUIRED=false
+
+if ! grep -qxF "$BACKLIGHT_OVERLAY" "$BOOT_CONFIG"; then
+    printf '\n[all]\n# tunehub backlight\n%s\n' "$BACKLIGHT_OVERLAY" | sudo tee -a "$BOOT_CONFIG" > /dev/null
+    REBOOT_REQUIRED=true
+fi
+
+if [ ! -f "$BACKLIGHT_BLACKLIST" ]; then
+    echo "blacklist gpio_backlight" | sudo tee "$BACKLIGHT_BLACKLIST" > /dev/null
+    sudo update-initramfs -u -k all
+    REBOOT_REQUIRED=true
+fi
+
 echo "[*] Setting up .xinitrc for Chromium kiosk autostart..."
 XINITRC_PATH="/home/$USER_NAME/.xinitrc"
 cat > "$XINITRC_PATH" <<'EOF'
@@ -104,3 +121,7 @@ if [ -f "/etc/systemd/system/$WIFI_SERVICE_NAME" ]; then
 fi
 
 echo "[✓] Install complete. TuneHub service is running."
+
+if [ "$REBOOT_REQUIRED" = true ]; then
+    echo "[!] Reboot required to enable screen brightness control: sudo reboot"
+fi

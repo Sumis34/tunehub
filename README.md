@@ -86,6 +86,12 @@ dtoverlay=i2c-gpio,i2c_gpio_sda=19,i2c_gpio_scl=26,bus=4
 curl -fsSL https://raw.githubusercontent.com/Sumis34/tunehub/refs/heads/master/download.sh | bash -s v0.0.4
 ```
 
+1. Reboot
+
+```bash
+sudo reboot
+```
+
 1. Verify that the `tunehubd` service is running:
 
 ```bash
