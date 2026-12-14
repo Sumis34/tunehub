@@ -3,6 +3,7 @@ import logging
 from contextlib import asynccontextmanager
 import soco
 from soco import events_asyncio
+from soco.data_structures import DidlObject
 import httpx
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect, Query
 from fastapi.middleware.cors import CORSMiddleware
@@ -34,10 +35,48 @@ subscriptions_lock = asyncio.Lock()
 MAX_SUBSCRIPTION_RETRIES = 3
 SUBSCRIPTION_RETRY_BASE_DELAY = 2.0
 
+UNKNOWN_TRACK = {"title": None, "artist": None, "album_art": None}
+
 async def _discover_devices_async() -> list:
     """Discover Sonos devices in thread pool to avoid blocking"""
     loop = asyncio.get_event_loop()
     return await loop.run_in_executor(None, lambda: list(soco.discover() or []))
+
+
+def _queue_track(device, item: DidlObject) -> dict:
+    album_art = getattr(item, "album_art_uri", None)
+    return {
+        "title": item.title,
+        "artist": getattr(item, "creator", None),
+        "album_art": device.music_library.build_album_art_full_uri(album_art) if album_art else None,
+    }
+
+
+async def _update_queue(device, variables: dict) -> None:
+    """Publish the tracks before and after the current one, but only while playing from the queue"""
+    try:
+        if not variables.get("av_transport_uri", "").startswith("x-rincon-queue:"):
+            state.queue = {"previous": None, "next": None}
+            return
+
+        index = int(variables.get("current_track") or 1) - 1
+        shuffled = "SHUFFLE" in variables.get("current_play_mode", "")
+        next_metadata = variables.get("next_track_meta_data")
+
+        previous = None
+        if shuffled:
+            previous = UNKNOWN_TRACK
+        elif index > 0:
+            loop = asyncio.get_running_loop()
+            items = await loop.run_in_executor(None, lambda: device.get_queue(start=index - 1, max_items=1))
+            previous = _queue_track(device, items[0]) if items else None
+
+        state.queue = {
+            "previous": previous,
+            "next": _queue_track(device, next_metadata) if isinstance(next_metadata, DidlObject) else None,
+        }
+    except Exception as e:
+        logger.error(f"Error updating queue for {device.player_name}: {e}")
 
 
 async def _unsubscribe_from_device(device_name: str, stop_listener: bool = False) -> None:
@@ -87,6 +126,10 @@ async def _subscribe_to_device_events(device) -> None:
             sub_rendering = await device.renderingControl.subscribe()
             sub_transport = await device.avTransport.subscribe()
 
+            # Sonos only sends the full state in the first event, later events contain just the changes
+            transport_variables: dict = {}
+            queue_task: asyncio.Task | None = None
+
             def on_rendering_event(event):
                 """Handle rendering control events (volume, mute, etc)"""
                 try:
@@ -105,6 +148,8 @@ async def _subscribe_to_device_events(device) -> None:
 
             def on_transport_event(event):
                 """Handle transport events (play, pause, track change, etc)"""
+                nonlocal queue_task
+                transport_variables.update(event.variables)
                 try:
                     if not state or not manager or state.active_device != device:
                         return
@@ -120,6 +165,7 @@ async def _subscribe_to_device_events(device) -> None:
                     current_transport_actions = event.variables.get("current_transport_actions")
                     
                     # Attempt to find a default album art from the current track from favorites. Implemented for tunehub native sources
+                    uri = None
                     try:
                         resource = metadata.resources[0]
                         uri = resource.uri
@@ -164,7 +210,6 @@ async def _subscribe_to_device_events(device) -> None:
                         "title": title,
                         "artist": artist,
                         "album_art": album_art,
-                        "queue_index" : event.variables.get("current_track")
                     }
                     
                     if current_transport_actions:
@@ -174,8 +219,10 @@ async def _subscribe_to_device_events(device) -> None:
 
                     state.track_info = track_info
                     state.playback_state = transport_state
-                    
-                    state.queue = device.get_queue()
+
+                    if queue_task:
+                        queue_task.cancel()
+                    queue_task = asyncio.create_task(_update_queue(device, dict(transport_variables)))
 
                 except Exception as e:
                     logger.error(f"Error handling transport event from {device_name}: {e}")

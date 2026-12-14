@@ -1,13 +1,24 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { LucidePause, LucidePlay } from "lucide-react";
 import { usePlayer } from "../../hooks/use-player";
 import NoDeviceSelected from "../../context/no-deivce-selected";
 import { useQuickMenu } from "../../hooks/use-quick-menu";
 import { Next, Previous } from "../../components/icons";
-import Carousel from "../../components/carousel";
+import Carousel, { type Cover } from "../../components/carousel";
+import type { QueueTrack } from "../../context/player-context";
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL || "http://localhost:8000";
+
+const toCover = (track?: QueueTrack | null): Cover | undefined =>
+  track
+    ? {
+        id: `${track.title}|${track.artist}|${track.album_art}`,
+        image: track.album_art
+          ? `${API_BASE}/proxy?url=${encodeURIComponent(track.album_art)}`
+          : null,
+      }
+    : undefined;
 
 export const Route = createFileRoute("/app/radio")({
   component: RouteComponent,
@@ -30,8 +41,6 @@ function RouteComponent() {
     skipForward,
     queue,
   } = usePlayer();
-
-  console.log(currentTrack);
 
   const prevVolume = useRef(volume);
   const navigate = useNavigate();
@@ -62,12 +71,7 @@ function RouteComponent() {
       ? currentTrack.track_info.artist
       : "Unknown Artist";
 
-  const onIndexChange = useCallback((index: number, color: number[] | null) => {
-    setDominantColorValues(color);
-    play({
-      queue_index: index,
-    });
-  }, [play]);
+  const actions = currentTrack.track_info?.actions;
 
   if (!activeDevice?.device_name) {
     return <NoDeviceSelected />;
@@ -92,17 +96,15 @@ function RouteComponent() {
             </button>
           </div>
           <Carousel
-            onIndexChange={(index, color) => onIndexChange(index, color)}
-            items={queue.map((item) => ({
-              image: `${API_BASE}/proxy?url=${encodeURIComponent(item?.album_art || "")}`,
-              alt: `${item?.title} - ${item?.artist}`,
-            }))}
-            // TODO: not working with non queue tracks (e.g. radio mode)
-            activeIndex={
-              currentTrack.track_info?.queue_index
-                ? currentTrack.track_info.queue_index - 1
-                : 0
+            current={toCover(currentTrack.track_info) ?? { id: "", image: null }}
+            previous={
+              actions?.previous === false ? undefined : toCover(queue.previous)
             }
+            next={actions?.next === false ? undefined : toCover(queue.next)}
+            onSwipe={(direction) =>
+              direction === 1 ? skipForward() : skipBackward()
+            }
+            onColorChange={setDominantColorValues}
           />
         </div>
         <div className="col-span-1 bg-neutral-900 rounded-lg overflow-y-auto mask-exclude masked-overflow no-scrollbar">

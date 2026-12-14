@@ -1,5 +1,5 @@
 import { useState, useCallback, useEffect } from "react";
-import { PlayerContext, type PlayerContextValue, type PlayProps } from "./player-context";
+import { PlayerContext, type PlayerContextValue } from "./player-context";
 import useWebSocket from "react-use-websocket";
 import { useDebouncedCallback } from "../hooks/use-debounce";
 
@@ -27,7 +27,10 @@ export function EventProvider({ children }: { children: React.ReactNode }) {
     []
   );
 
-  const [queue, setQueue] = useState<PlayerContextValue["queue"]>([]);
+  const [queue, setQueue] = useState<PlayerContextValue["queue"]>({
+    previous: null,
+    next: null,
+  });
 
   const [playbackState, setPlaybackState] = useState<
     PlayerContextValue["playbackState"]
@@ -87,18 +90,11 @@ export function EventProvider({ children }: { children: React.ReactNode }) {
   }, [lastJsonMessage]);
 
   const play = useCallback(
-    (props: PlayProps) => {
-
-      const favorite_id =
-        "favorite_id" in props ? props.favorite_id : undefined;
-      const queue_index =
-        "queue_index" in props ? props.queue_index : undefined;
-
+    ({ favorite_id }: { favorite_id: string }) => {
       sendJsonMessage({
         type: "play",
         data: {
           favorite_id: favorite_id,
-          queue_index: queue_index,
         },
       });
     },

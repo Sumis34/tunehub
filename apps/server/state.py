@@ -25,7 +25,7 @@ class StateManager:
         self._track_info: dict = {"title": None, "artist": None, "album_art": None}
         self._connection_manager: ConnectionManager = cm
         self._playback_state = ""
-        self._queue: List[dict] = []
+        self._queue: dict = {"previous": None, "next": None}
         self._brightness: float = 100
         self.backlight: Optional[Backlight] = None
         self.event_names = EventTypes
@@ -86,13 +86,13 @@ class StateManager:
         self._trigger_sync(self.event_names.FAVORITES.value, self.sync_favorites)
         
     @property
-    def queue(self) -> List[dict]:
-        """Get current queue"""
+    def queue(self) -> dict:
+        """Get the tracks before and after the current one"""
         return self._queue
     
     @queue.setter
-    def queue(self, value: List[dict]):
-        """Set current queue and auto-sync"""
+    def queue(self, value: dict):
+        """Set the tracks before and after the current one and auto-sync"""
         self._queue = value
         self._trigger_sync(self.event_names.QUEUE.value, self.sync_queue)
 
@@ -186,19 +186,10 @@ class StateManager:
             )
             
     async def sync_queue(self):
-        """Sync current queue to all clients"""
+        """Sync the tracks before and after the current one to all clients"""
         if self._connection_manager:
-            tracks =[
-                {
-                    "title": track.title,
-                    "artist": track.creator,
-                    "album_art": self.active_device.music_library.build_album_art_full_uri(
-                                    track.album_art_uri
-                                ) if track.album_art_uri else None
-                } for track in self._queue
-            ]
             await self._connection_manager.broadcast(
-                Event(type=self.event_names.QUEUE.value, data=tracks)
+                Event(type=self.event_names.QUEUE.value, data=self._queue)
             )
 
     async def sync_all(self):

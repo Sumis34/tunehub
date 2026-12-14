@@ -1,142 +1,178 @@
-import { motion, useMotionValue, animate } from "framer-motion";
-import { useEffect, useRef, useState } from "react";
+import { animate, motion, useMotionValue, type PanInfo } from "framer-motion";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import ColorThief from "colorthief";
+import { Music } from "lucide-react";
 
-interface CarouselItem {
-  image: string;
-  alt?: string;
-}
+const SWIPE_DISTANCE = 0.2;
+const SWIPE_VELOCITY = 300;
+const CONFIRM_TIMEOUT = 2000;
+const SPRING = { type: "spring" as const, stiffness: 300, damping: 30 };
 
-interface CarouselProps {
-  items: CarouselItem[];
-  activeIndex?: number;
-  onIndexChange?: (index: number, color: number[] | null) => void;
-}
+export type Cover = {
+  id: string;
+  image: string | null;
+};
+
+type Covers = {
+  previous?: Cover;
+  current: Cover;
+  next?: Cover;
+};
+
+type CarouselProps = Covers & {
+  onSwipe: (direction: 1 | -1) => void;
+  onColorChange: (color: number[] | null) => void;
+};
 
 export default function Carousel({
-  items,
-  activeIndex,
-  onIndexChange,
+  previous,
+  current,
+  next,
+  onSwipe,
+  onColorChange,
 }: CarouselProps) {
-  const containerRef = useRef<HTMLDivElement>(null);
-  const [containerWidth, setContainerWidth] = useState(0);
-  const internalIndex = useRef(0);
+  const blockRef = useRef<HTMLDivElement>(null);
+  const [width, setWidth] = useState(0);
+  const [shown, setShown] = useState<Covers>({ previous, current, next });
+  const [busy, setBusy] = useState(false);
   const x = useMotionValue(0);
-  const colors = useRef<Map<number, number[]>>(new Map());
+  const latest = useRef<Covers>({ previous, current, next });
+  const inFlight = useRef(false);
+  const confirmTimer = useRef<ReturnType<typeof setTimeout>>(null);
+  const colors = useRef(new Map<string, number[]>());
 
   useEffect(() => {
-    const el = containerRef.current;
+    const el = blockRef.current;
     if (!el) return;
     const ro = new ResizeObserver(([entry]) =>
-      setContainerWidth(entry.contentRect.width)
+      setWidth(entry.borderBoxSize[0].inlineSize)
     );
     ro.observe(el);
-    setContainerWidth(el.getBoundingClientRect().width);
     return () => ro.disconnect();
   }, []);
 
+  // Don't swap the covers while a swipe animation is still running
   useEffect(() => {
-    if (activeIndex === undefined || containerWidth === 0) return;
+    latest.current = { previous, current, next };
+    if (!inFlight.current) setShown(latest.current);
+  }, [previous, current, next]);
 
-    const clamped = Math.max(0, Math.min(activeIndex, items.length - 1));
+  // The track changed: re-centre on the new current cover before painting
+  useLayoutEffect(() => {
+    x.jump(0);
+    if (confirmTimer.current) clearTimeout(confirmTimer.current);
+    setBusy(false);
+  }, [shown.current.id, x]);
 
-    if (clamped === internalIndex.current) return;
+  const currentImage = shown.current.image;
 
-    internalIndex.current = clamped;
+  useEffect(() => {
+    onColorChange(
+      currentImage ? (colors.current.get(currentImage) ?? null) : null
+    );
+  }, [currentImage, onColorChange]);
 
-    // TODO: If this is added swiping stops working :(
-    // if (onIndexChange) {
-    //   onIndexChange(clamped, colors.current.get(clamped) ?? null);
-    // }
+  // A neighbour sits one block width away, so it rests just outside the block
+  const step = width;
 
-    animate(x, -clamped * containerWidth, {
-      type: "spring",
-      stiffness: 300,
-      damping: 30,
+  function swipe(direction: 1 | -1) {
+    setBusy(true);
+    inFlight.current = true;
+    animate(x, -direction * step, {
+      ...SPRING,
+      onComplete: () => {
+        inFlight.current = false;
+        setShown(latest.current);
+      },
     });
-  }, [activeIndex, containerWidth, x, items.length]);
-
-  function goTo(index: number) {
-    const clamped = Math.max(0, Math.min(index, items.length - 1));
-
-    internalIndex.current = clamped;
-
-    if (onIndexChange) {
-      onIndexChange(clamped, colors.current.get(clamped) ?? null);
-    }
-
-    animate(x, -clamped * containerWidth, {
-      type: "spring",
-      stiffness: 300,
-      damping: 30,
-    });
+    onSwipe(direction);
+    confirmTimer.current = setTimeout(() => {
+      animate(x, 0, { ...SPRING, onComplete: () => setBusy(false) });
+    }, CONFIRM_TIMEOUT);
   }
 
-  function onDragEnd(
-    _: never,
-    info: { velocity: { x: number }; offset: { x: number } }
-  ) {
-    const { velocity, offset } = info;
-    let next = internalIndex.current;
-    if (velocity.x < -300 || offset.x < -containerWidth * 0.2) {
-      next = Math.min(next + 1, items.length - 1);
-    } else if (velocity.x > 300 || offset.x > containerWidth * 0.2) {
-      next = Math.max(next - 1, 0);
+  function onDragEnd(_: unknown, { offset, velocity }: PanInfo) {
+    const distance = offset.x / width;
+    if ((distance < -SWIPE_DISTANCE || velocity.x < -SWIPE_VELOCITY) && shown.next) {
+      swipe(1);
+    } else if ((distance > SWIPE_DISTANCE || velocity.x > SWIPE_VELOCITY) && shown.previous) {
+      swipe(-1);
+    } else {
+      animate(x, 0, SPRING);
     }
-    goTo(next);
   }
 
-  function handleImageLoad(
-    e: React.SyntheticEvent<HTMLImageElement>,
-    index: number
-  ) {
-    const img = e.currentTarget;
-    try {
-      const colorThief = new ColorThief();
-      const color = colorThief.getColor(img);
-
-      colors.current.set(index, color);
-      // If this is the current slide, fire immediately so parent isn't waiting
-      if (index === internalIndex.current) {
-        onIndexChange?.(index, color);
+  function onImageLoad(image: string, img: HTMLImageElement) {
+    if (!colors.current.has(image)) {
+      try {
+        colors.current.set(image, new ColorThief().getColor(img));
+      } catch {
+        colors.current.set(image, [64, 64, 64]);
       }
-    } catch {
-      colors.current.set(index, [64, 64, 64]);
+    }
+    if (image === currentImage) {
+      onColorChange(colors.current.get(image) ?? null);
     }
   }
+
+  const slides = (
+    [
+      [-1, shown.previous],
+      [0, shown.current],
+      [1, shown.next],
+    ] as const
+  ).filter((slide): slide is readonly [-1 | 0 | 1, Cover] => !!slide[1]);
+
+  const canSwipe = !busy && slides.length > 1;
+
+  // Key by track so a cover keeps its element (and loaded image) when it moves to another slot
+  const keyOf = (offset: number, cover: Cover) =>
+    slides.filter(([, other]) => other.id === cover.id).length > 1
+      ? `${offset}:${cover.id}`
+      : cover.id;
 
   return (
     <div
-      className="overflow-hidden w-full h-full flex items-center"
-      ref={containerRef}
+      ref={blockRef}
+      className="h-full w-full flex items-center justify-center p-6 overflow-hidden rounded-[inherit]"
     >
-      <motion.ul
-        drag="x"
-        style={{ x }}
-        dragConstraints={{
-          left: -containerWidth * (items.length - 1),
-          right: 0,
-        }}
-        dragElastic={0.1}
-        className="flex"
-        onDragEnd={onDragEnd}
-      >
-        {items.map((item, i) => (
-          <li
-            key={i}
-            style={{ width: containerWidth }}
-            className="shrink-0 flex justify-center"
-          >
-            <img
-              src={item.image}
-              className="rounded-md h-72 aspect-square"
-              crossOrigin="anonymous"
-              alt="Carousel item"
-              onLoad={(e) => handleImageLoad(e, i)}
-            />
-          </li>
-        ))}
-      </motion.ul>
+      <div className="relative h-full aspect-square">
+        <motion.div
+          drag={canSwipe ? "x" : false}
+          dragDirectionLock
+          dragConstraints={{
+            left: shown.next ? -step : 0,
+            right: shown.previous ? step : 0,
+          }}
+          dragElastic={0.1}
+          onDragEnd={onDragEnd}
+          style={{ x }}
+          className="absolute inset-0"
+        >
+          {slides.map(([offset, { id, image }]) => (
+            <div
+              key={keyOf(offset, { id, image })}
+              className="absolute inset-0 overflow-hidden rounded-md"
+              style={{ transform: `translateX(${offset * step}px)` }}
+            >
+              {image ? (
+                <img
+                  src={image}
+                  crossOrigin="anonymous"
+                  draggable={false}
+                  alt="Album cover"
+                  className="h-full w-full object-cover select-none"
+                  onLoad={(e) => onImageLoad(image, e.currentTarget)}
+                />
+              ) : (
+                <div className="h-full w-full flex items-center justify-center bg-neutral-800">
+                  <Music className="size-16 text-neutral-500" />
+                </div>
+              )}
+            </div>
+          ))}
+        </motion.div>
+      </div>
     </div>
   );
 }
