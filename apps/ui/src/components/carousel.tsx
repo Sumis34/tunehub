@@ -1,5 +1,12 @@
-import { animate, motion, useMotionValue, type PanInfo } from "framer-motion";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import {
+  animate,
+  motion,
+  useMotionValue,
+  useMotionValueEvent,
+  type MotionValue,
+  type PanInfo,
+} from "framer-motion";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import ColorThief from "colorthief";
 import { Music } from "lucide-react";
 
@@ -7,6 +14,14 @@ const SWIPE_DISTANCE = 0.2;
 const SWIPE_VELOCITY = 300;
 const CONFIRM_TIMEOUT = 2000;
 const SPRING = { type: "spring" as const, stiffness: 300, damping: 30 };
+const COLOR_FADE = { duration: 0.3 };
+
+function mixColors(from: number[] | undefined, to: number[] | undefined, t: number) {
+  const start = from ? [...from, 1] : to ? [...to, 0] : [0, 0, 0, 0];
+  const end = to ? [...to, 1] : from ? [...from, 0] : [0, 0, 0, 0];
+  const [r, g, b, a] = start.map((value, i) => value + (end[i] - value) * t);
+  return `rgba(${Math.round(r)}, ${Math.round(g)}, ${Math.round(b)}, ${a})`;
+}
 
 export type Cover = {
   id: string;
@@ -21,7 +36,8 @@ type Covers = {
 
 type CarouselProps = Covers & {
   onSwipe: (direction: 1 | -1) => void;
-  onColorChange: (color: number[] | null) => void;
+  /** Background colour, blended between the covers while swiping */
+  color: MotionValue<string>;
 };
 
 export default function Carousel({
@@ -29,7 +45,7 @@ export default function Carousel({
   current,
   next,
   onSwipe,
-  onColorChange,
+  color,
 }: CarouselProps) {
   const blockRef = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
@@ -64,16 +80,29 @@ export default function Carousel({
     setBusy(false);
   }, [shown.current.id, x]);
 
-  const currentImage = shown.current.image;
-
-  useEffect(() => {
-    onColorChange(
-      currentImage ? (colors.current.get(currentImage) ?? null) : null
-    );
-  }, [currentImage, onColorChange]);
-
   // A neighbour sits one block width away, so it rests just outside the block
   const step = width;
+
+  const syncColor = useCallback(
+    (fade = false) => {
+      const colorOf = (cover?: Cover) =>
+        cover?.image ? colors.current.get(cover.image) : undefined;
+      const progress = step ? -x.get() / step : 0;
+      const neighbour = progress > 0 ? shown.next : shown.previous;
+      const value = mixColors(
+        colorOf(shown.current),
+        colorOf(neighbour),
+        Math.min(Math.abs(progress), 1)
+      );
+      if (fade) animate(color, value, COLOR_FADE);
+      else color.jump(value);
+    },
+    [shown, step, x, color]
+  );
+
+  useMotionValueEvent(x, "change", () => syncColor());
+
+  useEffect(() => syncColor(true), [syncColor]);
 
   function swipe(direction: 1 | -1) {
     setBusy(true);
@@ -110,9 +139,7 @@ export default function Carousel({
         colors.current.set(image, [64, 64, 64]);
       }
     }
-    if (image === currentImage) {
-      onColorChange(colors.current.get(image) ?? null);
-    }
+    if (image === shown.current.image) syncColor(true);
   }
 
   const slides = (

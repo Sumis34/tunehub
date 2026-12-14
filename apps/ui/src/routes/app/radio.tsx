@@ -1,5 +1,6 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
+import { motion, useMotionValue, useTransform } from "framer-motion";
 import { LucidePause, LucidePlay } from "lucide-react";
 import { usePlayer } from "../../hooks/use-player";
 import NoDeviceSelected from "../../context/no-deivce-selected";
@@ -25,9 +26,11 @@ export const Route = createFileRoute("/app/radio")({
 });
 
 function RouteComponent() {
-  const [dominantColorValues, setDominantColorValues] = useState<
-    number[] | null
-  >(null);
+  const coverColor = useMotionValue("rgba(0, 0, 0, 0)");
+  const coverShadow = useTransform(
+    coverColor,
+    (color) => `0px 0px 50px 10px color-mix(in srgb, ${color} 30%, transparent)`
+  );
 
   const {
     favorites,
@@ -56,9 +59,6 @@ function RouteComponent() {
     prevVolume.current = volume;
   }, [volume, menu]);
 
-  const shadow = `0px 0px 50px 10px rgba(${dominantColorValues?.slice(0, 3).join(",")},0.3)`;
-  const bgColor = `rgba(${dominantColorValues?.join(",")})`;
-
   const title =
     currentTrack.track_info?.title &&
     currentTrack.track_info.title.trim() !== ""
@@ -80,12 +80,9 @@ function RouteComponent() {
   return (
     <div className="flex-1 min-h-0 p-1 flex flex-col">
       <div className="grid grid-rows-1 grid-cols-3 flex-1 grow gap-1 min-h-0">
-        <div
-          className="col-span-2 flex items-center justify-center rounded-lg transition-colors relative duration-300"
-          style={{
-            background: dominantColorValues ? bgColor : "transparent",
-            boxShadow: shadow,
-          }}
+        <motion.div
+          className="col-span-2 flex items-center justify-center rounded-lg relative"
+          style={{ background: coverColor, boxShadow: coverShadow }}
         >
           <div className="absolute top-0 left-0 p-3 z-10 flex items-start justify-start">
             <button
@@ -104,9 +101,9 @@ function RouteComponent() {
             onSwipe={(direction) =>
               direction === 1 ? skipForward() : skipBackward()
             }
-            onColorChange={setDominantColorValues}
+            color={coverColor}
           />
-        </div>
+        </motion.div>
         <div className="col-span-1 bg-neutral-900 rounded-lg overflow-y-auto mask-exclude masked-overflow no-scrollbar">
           <div className="">
             {favorites.map(([name, id, desc]) => (
