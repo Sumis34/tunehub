@@ -9,8 +9,9 @@ import { useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import Button from "../ui/button";
 import { useNavigate } from "@tanstack/react-router";
-import { MoonStar, Speaker, Volume2, Sliders, VolumeOff } from "lucide-react";
+import { Speaker, Volume2, Sliders, VolumeOff } from "lucide-react";
 import TouchSlider from "./slider";
+import BrightnessButton from "./brightness-button";
 import { usePlayer } from "../hooks/use-player";
 import { useQuickMenu } from "../hooks/use-quick-menu";
 
@@ -124,14 +125,7 @@ export default function QuickMenu({ children }: { children: React.ReactNode }) {
                 >
                   <Speaker className="h-12 w-12 m-auto" />
                 </Button>
-                <Button
-                  onClick={() => {
-                    navigate({ to: "/screen-saver" });
-                    closeMenu();
-                  }}
-                >
-                  <MoonStar className="h-12 w-12 m-auto" />
-                </Button>
+                <BrightnessButton />
                 <Button
                   onClick={() => {
                     navigate({ to: "/app/settings" });

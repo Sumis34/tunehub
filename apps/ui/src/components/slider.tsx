@@ -23,7 +23,7 @@ export default function TouchSlider({
       orientation="horizontal"
       className={"relative"}
     >
-      <div className="absolute left-0 top-0 bottom-0 flex items-center justify-start px-2 z-10">
+      <div className="absolute left-0 top-0 bottom-0 flex items-center justify-start px-2 z-10 text-white mix-blend-difference">
         {icon}
       </div>
       <Slider.Control>
@@ -31,7 +31,7 @@ export default function TouchSlider({
           className={"bg-neutral-800 w-full h-14 rounded-xl overflow-hidden"}
         >
           <Slider.Indicator
-            className={"bg-neutral-100 h-14 rounded-xl "}
+            className={"bg-neutral-100 h-14 rounded-xl"}
           ></Slider.Indicator>
           <Slider.Thumb className={""} />
         </Slider.Track>
