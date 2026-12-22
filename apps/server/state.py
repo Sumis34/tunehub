@@ -13,6 +13,7 @@ class EventTypes(Enum):
     ACTIVE_DEVICE = "active-device"
     FAVORITES = "favorites"
     PLAYBACK_STATE = "playback-state"
+    QUEUE = "queue"
     BRIGHTNESS = "brightness"
 
 class StateManager:
@@ -24,6 +25,7 @@ class StateManager:
         self._track_info: dict = {"title": None, "artist": None, "album_art": None}
         self._connection_manager: ConnectionManager = cm
         self._playback_state = ""
+        self._queue: dict = {"previous": None, "next": None}
         self._brightness: float = 100
         self.backlight: Optional[Backlight] = None
         self.event_names = EventTypes
@@ -82,6 +84,17 @@ class StateManager:
         """Set favorites and auto-sync"""
         self._favorites = value
         self._trigger_sync(self.event_names.FAVORITES.value, self.sync_favorites)
+        
+    @property
+    def queue(self) -> dict:
+        """Get the tracks before and after the current one"""
+        return self._queue
+    
+    @queue.setter
+    def queue(self, value: dict):
+        """Set the tracks before and after the current one and auto-sync"""
+        self._queue = value
+        self._trigger_sync(self.event_names.QUEUE.value, self.sync_queue)
 
     @property
     def track_info(self) -> dict:
@@ -171,6 +184,13 @@ class StateManager:
             await self._connection_manager.broadcast(
                 Event(type="play", data={"track_info": self._track_info})
             )
+            
+    async def sync_queue(self):
+        """Sync the tracks before and after the current one to all clients"""
+        if self._connection_manager:
+            await self._connection_manager.broadcast(
+                Event(type=self.event_names.QUEUE.value, data=self._queue)
+            )
 
     async def sync_all(self):
         """Sync all state values to all clients"""
@@ -181,3 +201,4 @@ class StateManager:
         await self.sync_favorites()
         await self.sync_track_info()
         await self.sync_playback_state()
+        await self.sync_queue()

@@ -6,7 +6,8 @@
 	"scripts": {
 		"dev": "turbo dev",
 		"build": "turbo build && pnpm run bundle",
-		"bundle": "node scripts/bundle.js"
+		"bundle": "node scripts/bundle.js",
+		"deploy-pi": "node scripts/deploy-pi.js"
 	},
 	"devDependencies": {
 		"turbo": "^2.6.0"

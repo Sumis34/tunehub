@@ -27,19 +27,22 @@ export function EventProvider({ children }: { children: React.ReactNode }) {
     []
   );
 
+  const [queue, setQueue] = useState<PlayerContextValue["queue"]>({
+    previous: null,
+    next: null,
+  });
+
   const [playbackState, setPlaybackState] = useState<
     PlayerContextValue["playbackState"]
   >({ isPlaying: false });
 
   const [lastEventTime, setLastEventTime] = useState<Date>(new Date());
 
-  const { sendJsonMessage, lastJsonMessage, readyState } = useWebSocket<SocketEvent>(
-    SOCKET_URL,
-    {
+  const { sendJsonMessage, lastJsonMessage, readyState } =
+    useWebSocket<SocketEvent>(SOCKET_URL, {
       share: true,
       shouldReconnect: () => true,
-    }
-  );
+    });
 
   useEffect(() => {
     if (!lastJsonMessage) return;
@@ -74,6 +77,9 @@ export function EventProvider({ children }: { children: React.ReactNode }) {
         break;
       case "favorites":
         setFavorites(lastJsonMessage.data as PlayerContextValue["favorites"]);
+        break;
+      case "queue":
+        setQueue(lastJsonMessage.data as PlayerContextValue["queue"]);
         break;
       default:
         console.log("Unknown event: ", lastJsonMessage);
@@ -194,6 +200,7 @@ export function EventProvider({ children }: { children: React.ReactNode }) {
         isConnected,
         skipForward,
         skipBackward,
+        queue,
       }}
     >
       {children}

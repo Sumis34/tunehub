@@ -113,6 +113,12 @@ It's the simplest if you run the server and UI on your local machine and just co
 DISPLAY=:0 nohup chromium http://YOUR_LOCAL_IP:5173 --kiosk --start-fullscreen -disable-pinch --incognito
 ```
 
+To install your current working tree on the Pi without a release, build and deploy it over SSH.
+
+```bash
+pnpm run deploy-pi [user@host]
+```
+
 ### Release a new version
 
 1. Checkout the `main` branch and make sure all your changes are merged there.

@@ -14,6 +14,12 @@ export type TrackInfo = {
   };
 };
 
+export type QueueTrack = {
+  title: string | null;
+  artist: string | null;
+  album_art: string | null;
+};
+
 export type PlayerContextValue = {
   volume: number;
   brightness: number;
@@ -21,6 +27,7 @@ export type PlayerContextValue = {
   activeDevice?: { device_name: string };
   favorites: Array<[string, string, string, string]>;
   playbackState: { isPlaying: boolean };
+  queue: { previous: QueueTrack | null; next: QueueTrack | null };
   lastEventTime: Date;
   currentTrack: {
     favorite_id?: string;

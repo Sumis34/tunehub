@@ -2,7 +2,7 @@
 import logging
 from state import StateManager
 from connection import ConnectionManager, Event
-from sonos import play_favorite, get_playable_favorites, discover
+from sonos import play_favorite, discover
 import sys
 from sources import Sources
 

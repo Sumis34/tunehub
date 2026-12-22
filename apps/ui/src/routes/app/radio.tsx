@@ -1,23 +1,34 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { useEffect, useRef, useState } from "react";
-import ColorThief from "colorthief";
+import { useEffect, useRef } from "react";
+import { motion, useMotionValue, useTransform } from "framer-motion";
 import { LucidePause, LucidePlay } from "lucide-react";
 import { usePlayer } from "../../hooks/use-player";
 import NoDeviceSelected from "../../context/no-deivce-selected";
 import { useQuickMenu } from "../../hooks/use-quick-menu";
 import { Next, Previous } from "../../components/icons";
+import Carousel, { type Cover } from "../../components/carousel";
+import { ScrollingText } from "../../components/scrolling-text";
+import type { QueueTrack } from "../../context/player-context";
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL || "http://localhost:8000";
+
+const toCover = (track?: QueueTrack | null): Cover | undefined =>
+  track
+    ? {
+        id: `${track.title}|${track.artist}|${track.album_art}`,
+        image: track.album_art
+          ? `${API_BASE}/proxy?url=${encodeURIComponent(track.album_art)}`
+          : null,
+      }
+    : undefined;
 
 export const Route = createFileRoute("/app/radio")({
   component: RouteComponent,
 });
 
 function RouteComponent() {
-  const [dominantColorValues, setDominantColorValues] = useState<
-    number[] | null
-  >(null);
-
+  const coverColor = useMotionValue("rgba(0, 0, 0, 0)");
+  
   const {
     favorites,
     currentTrack,
@@ -28,11 +39,10 @@ function RouteComponent() {
     volume,
     skipBackward,
     skipForward,
+    queue,
   } = usePlayer();
 
-  const imgRef = useRef<HTMLImageElement>(null);
   const prevVolume = useRef(volume);
-  const coverArt = `${API_BASE}/proxy?url=${encodeURIComponent(currentTrack.track_info?.album_art || "")}`;
   const navigate = useNavigate();
 
   const menu = useQuickMenu();
@@ -46,27 +56,6 @@ function RouteComponent() {
     prevVolume.current = volume;
   }, [volume, menu]);
 
-  const extractColor = () => {
-    if (!imgRef.current) return;
-
-    try {
-      const colorThief = new ColorThief();
-
-      if (imgRef.current.complete && imgRef.current.naturalWidth > 0) {
-        const color = colorThief.getColor(imgRef.current);
-        if (color && color.length === 3) {
-          setDominantColorValues(color);
-        }
-      }
-    } catch (error) {
-      console.error("Failed to extract color:", error);
-      setDominantColorValues([64, 64, 64]);
-    }
-  };
-
-  const shadow = `0px 0px 50px 10px rgba(${dominantColorValues?.slice(0, 3).join(",")},0.5)`;
-  const bgColor = `rgba(${dominantColorValues?.join(",")})`;
-
   const title =
     currentTrack.track_info?.title &&
     currentTrack.track_info.title.trim() !== ""
@@ -79,6 +68,8 @@ function RouteComponent() {
       ? currentTrack.track_info.artist
       : "Unknown Artist";
 
+  const actions = currentTrack.track_info?.actions;
+
   if (!activeDevice?.device_name) {
     return <NoDeviceSelected />;
   }
@@ -86,13 +77,11 @@ function RouteComponent() {
   return (
     <div className="flex-1 min-h-0 p-1 flex flex-col">
       <div className="grid grid-rows-1 grid-cols-3 flex-1 grow gap-1 min-h-0">
-        <div
-          className="col-span-2 flex items-center justify-center rounded-lg transition-colors relative"
-          style={{
-            background: dominantColorValues ? bgColor : "transparent",
-          }}
+        <motion.div
+          className="col-span-2 flex items-center justify-center rounded-lg relative"
+          style={{ background: coverColor }}
         >
-          <div className="absolute inset-0 p-3 z-10 flex items-start justify-start">
+          <div className="absolute top-0 left-0 p-3 z-10 flex items-start justify-start">
             <button
               onClick={() => navigate({ to: "/app/select-device" })}
               className="rounded-full bg-neutral-500/30 px-2 py-1 font-semibold text-neutral-100"
@@ -100,21 +89,18 @@ function RouteComponent() {
               {activeDevice.device_name}
             </button>
           </div>
-          <img
-            ref={imgRef}
-            src={coverArt}
-            // src="https://marketplace.canva.com/EAGl2RBdUF0/1/0/1600w/canva-dark-blue-and-white-modern-lost-in-stars-album-cover-LkSUXx1d-Sw.jpg"
-            // src="https://cms-assets.tutsplus.com/cdn-cgi/image/width=360/uploads/users/114/posts/34296/final_image/Final-image.jpg"
-            alt="cover art"
-            className="rounded-md h-72 aspect-square"
-            crossOrigin="anonymous"
-            onLoad={extractColor}
-            onError={() => setDominantColorValues([64, 64, 64])}
-            style={{
-              boxShadow: shadow,
-            }}
+          <Carousel
+            current={toCover(currentTrack.track_info) ?? { id: "", image: null }}
+            previous={
+              actions?.previous === false ? undefined : toCover(queue.previous)
+            }
+            next={actions?.next === false ? undefined : toCover(queue.next)}
+            onSwipe={(direction) =>
+              direction === 1 ? skipForward() : skipBackward()
+            }
+            color={coverColor}
           />
-        </div>
+        </motion.div>
         <div className="col-span-1 bg-neutral-900 rounded-lg overflow-y-auto mask-exclude masked-overflow no-scrollbar">
           <div className="">
             {favorites.map(([name, id, desc]) => (
@@ -136,7 +122,9 @@ function RouteComponent() {
       </div>
       <div className="grid grid-rows-1 grid-cols-3 gap-1 h-21">
         <div className="col-span-2 p-2">
-          <h1 className="text-3xl text-neutral-100 truncate">{title}</h1>
+          <h1 className="text-3xl text-neutral-100">
+            <ScrollingText>{title}</ScrollingText>
+          </h1>
           <h2 className="text-2xl text-neutral-500">{artist}</h2>
         </div>
         <div className="col-span-1 flex items-center justify-around">
