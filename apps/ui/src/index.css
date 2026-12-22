@@ -82,6 +82,45 @@
 
 }
 
+@property --scroll-progress {
+  syntax: "<number>";
+  inherits: true;
+  initial-value: 0;
+}
+
+@theme inline {
+  --animate-scroll-to-end-and-back: scroll-to-end-and-back var(--cycle-duration) linear 2s infinite;
+
+  @keyframes scroll-to-end-and-back {
+    0%,
+    15% {
+      --scroll-progress: 0;
+    }
+    50%,
+    65% {
+      --scroll-progress: 1;
+    }
+    100% {
+      --scroll-progress: 0;
+    }
+  }
+}
+
+@layer components {
+  .scrolling-text {
+    --max-fade-width: 1.5rem;
+    --hidden-width-left: calc(var(--scroll-progress) * var(--overflow-width));
+    --hidden-width-right: calc((1 - var(--scroll-progress)) * var(--overflow-width));
+    mask-image: linear-gradient(
+      to right,
+      transparent,
+      #000 min(var(--max-fade-width), var(--hidden-width-left)),
+      #000 calc(100% - min(var(--max-fade-width), var(--hidden-width-right))),
+      transparent
+    );
+  }
+}
+
 @layer base {
   html,
   body {

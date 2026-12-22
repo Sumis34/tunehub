@@ -7,6 +7,7 @@ import NoDeviceSelected from "../../context/no-deivce-selected";
 import { useQuickMenu } from "../../hooks/use-quick-menu";
 import { Next, Previous } from "../../components/icons";
 import Carousel, { type Cover } from "../../components/carousel";
+import { ScrollingText } from "../../components/scrolling-text";
 import type { QueueTrack } from "../../context/player-context";
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL || "http://localhost:8000";
@@ -27,11 +28,7 @@ export const Route = createFileRoute("/app/radio")({
 
 function RouteComponent() {
   const coverColor = useMotionValue("rgba(0, 0, 0, 0)");
-  const coverShadow = useTransform(
-    coverColor,
-    (color) => `0px 0px 50px 10px color-mix(in srgb, ${color} 30%, transparent)`
-  );
-
+  
   const {
     favorites,
     currentTrack,
@@ -82,7 +79,7 @@ function RouteComponent() {
       <div className="grid grid-rows-1 grid-cols-3 flex-1 grow gap-1 min-h-0">
         <motion.div
           className="col-span-2 flex items-center justify-center rounded-lg relative"
-          style={{ background: coverColor, boxShadow: coverShadow }}
+          style={{ background: coverColor }}
         >
           <div className="absolute top-0 left-0 p-3 z-10 flex items-start justify-start">
             <button
@@ -125,7 +122,9 @@ function RouteComponent() {
       </div>
       <div className="grid grid-rows-1 grid-cols-3 gap-1 h-21">
         <div className="col-span-2 p-2">
-          <h1 className="text-3xl text-neutral-100 truncate">{title}</h1>
+          <h1 className="text-3xl text-neutral-100">
+            <ScrollingText>{title}</ScrollingText>
+          </h1>
           <h2 className="text-2xl text-neutral-500">{artist}</h2>
         </div>
         <div className="col-span-1 flex items-center justify-around">

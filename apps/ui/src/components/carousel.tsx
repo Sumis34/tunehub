@@ -36,7 +36,6 @@ type Covers = {
 
 type CarouselProps = Covers & {
   onSwipe: (direction: 1 | -1) => void;
-  /** Background colour, blended between the covers while swiping */
   color: MotionValue<string>;
 };
 
@@ -67,20 +66,17 @@ export default function Carousel({
     return () => ro.disconnect();
   }, []);
 
-  // Don't swap the covers while a swipe animation is still running
   useEffect(() => {
     latest.current = { previous, current, next };
     if (!inFlight.current) setShown(latest.current);
   }, [previous, current, next]);
 
-  // The track changed: re-centre on the new current cover before painting
   useLayoutEffect(() => {
     x.jump(0);
     if (confirmTimer.current) clearTimeout(confirmTimer.current);
     setBusy(false);
   }, [shown.current.id, x]);
 
-  // A neighbour sits one block width away, so it rests just outside the block
   const step = width;
 
   const syncColor = useCallback(
@@ -152,7 +148,6 @@ export default function Carousel({
 
   const canSwipe = !busy && slides.length > 1;
 
-  // Key by track so a cover keeps its element (and loaded image) when it moves to another slot
   const keyOf = (offset: number, cover: Cover) =>
     slides.filter(([, other]) => other.id === cover.id).length > 1
       ? `${offset}:${cover.id}`
@@ -179,7 +174,7 @@ export default function Carousel({
           {slides.map(([offset, { id, image }]) => (
             <div
               key={keyOf(offset, { id, image })}
-              className="absolute inset-0 overflow-hidden rounded-md"
+              className="absolute inset-0 overflow-hidden rounded-md  shadow-lg shadow-neutral-950/20"
               style={{ transform: `translateX(${offset * step}px)` }}
             >
               {image ? (
